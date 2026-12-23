@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "chordz",
+  "kind": "instrument",
+  "style": "polysynth",
+  "family": "Synth",
+  "tags": [
+    "chords",
+    "polyphonic",
+    "arpeggiator",
+    "bass",
+    "analog",
+    "fm",
+    "organ",
+    "pluck"
+  ],
+  "clap": [
+    "instrument",
+    "synthesizer",
+    "stereo"
+  ],
+  "vst3": "Instrument|Synth"
+}
