@@ -5,7 +5,7 @@ column of each parameter, and src/cz_params.h for the engine. tools/make_skin.py
 """
 import json, pathlib
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 UID = "Chdz"
 DESCRIPTION = ("Chord synth: one key plays a whole chord. Eight chord buttons (dim, min, maj, sus and 6, m7, M7, 9) on the "
                "screen, the pads or the lowest keys; a key lock that picks the right chord for every note; a voicing dial "

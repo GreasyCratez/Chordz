@@ -373,6 +373,40 @@ static void show() {
     std::fclose(f);
     std::printf("show: %d chord names\n", int(all.size()));
 }
+// The first note after a load against the same note later: does it come in at its full level, or fade in? `soon`: it arrives in the
+// very first block, before a silent one could settle anything. Peak of the first 12 ms and level of the first 3 ms, in dB.
+// Voices start at a random place in their wave, so the later note gets the same random numbers as the first.
+template <class F> static void firstNote(const char* name, int note, F setup) {
+    for (bool soon : {false, true}) {
+        double peak[2] = {}, sum[2] = {};
+        fresh(0); setup();
+        if (!soon) run(0.5); else block(0);                          // nothing rendered, only the reset done
+        std::vector<Rng> dice; for (auto& v : plugin->engine().v) dice.push_back(v.rng);
+        const Rng low = plugin->engine().low.rng;
+        for (int k = 0; k < 2; k++) {
+            for (size_t i = 0; i < dice.size(); i++) plugin->engine().v[i].rng = dice[i];
+            plugin->engine().low.rng = low;
+            block(128, {E::noteOn(0, note, 100)});
+            for (int b = 0; b < 4; b++) {
+                for (int i = 0; i < 128; i++) { peak[k] = std::max(peak[k], double(std::fabs(L[i]))); if (b == 0) sum[k] += double(L[i]) * L[i]; }
+                block(128);
+            }
+            block(128, {E::noteOff(0, note)}); run(4);
+        }
+        const double p = 20 * std::log10(peak[0] / peak[1]), e = 10 * std::log10((sum[0] + 1e-20) / (sum[1] + 1e-20));
+        std::printf("first note, %-22s %s: peak %+5.1f dB, first 3 ms %+5.1f dB against the second\n", name, soon ? "at once    " : "after 0.5 s", p, e);
+        if (!std::getenv("MEASURE")) check(std::fabs(p) < 1.5, "the first note does not fade in");
+    }
+}
+static void firstNotes() {
+    auto keys = [](int engine) { for (int k : {kchorus, kreverb, ksqueeze, kecho}) setp(k, 0); setp(krelease, 0); setp(kbrelease, 0); setp(kbmode, 0); setp(kengine, float(engine)); setp(kattack, 0); setp(ktouch, 0); setp(kcutoff, 100); };
+    firstNote("chord, Mallet", 60, [&] { keys(MALLET); });
+    firstNote("chord, Pluck", 60, [&] { keys(PLUCK); });
+    firstNote("chord, Squeeze 100", 60, [&] { keys(MALLET); setp(ksqueeze, 100); });
+    firstNote("chord, Drive 100", 60, [&] { keys(MALLET); setp(kdrive, 100); });
+    firstNote("bass alone", 60, [&] { keys(MALLET); setp(kbmode, B_SOLO); setp(kbengine, MALLET); setp(kbattack, 0); setp(kbcutoff, 100); });
+    firstNote("bass alone, in the FX", 60, [&] { keys(MALLET); setp(kbmode, B_SOLO); setp(kbengine, MALLET); setp(kbattack, 0); setp(kbcutoff, 100); setp(kbassfx, 1); });
+}
 int main(int argc, char** argv) {
     bool save = false; std::vector<std::string> pick;
     for (int i = 1; i < argc; i++) if (!std::strcmp(argv[i], "--wav")) save = true; else pick.push_back(argv[i]);
@@ -380,7 +414,7 @@ int main(int argc, char** argv) {
     plugin = new Chordz();
     if (on("chord")) chordRules();
     if (on("play")) playing();
-    if (on("fold")) folding();
+    if (on("fold")) { folding(); firstNotes(); }
     if (on("engines")) engines();
     for (int k = 0; k < 8; k++) if (!pick.empty() && on(("engines" + std::to_string(k)).c_str())) engines(k, 8);
     if (on("parts")) parts();
@@ -388,6 +422,7 @@ int main(int argc, char** argv) {
     if (on("bank")) bank(save);
     for (int k = 0; k < 4; k++) if (!pick.empty() && on(("bank" + std::to_string(k)).c_str())) bank(save, k, 4);
     if (on("stress")) stress();
+    if (!pick.empty() && on("first")) firstNotes();
     if (on("speed")) speed();
     if (on("show")) show();
     std::printf("probe: all checks passed\n");

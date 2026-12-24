@@ -1,4 +1,4 @@
-# GreasyCratez Chordz 0.2.0
+# GreasyCratez Chordz 0.2.1
 
 ![Chordz](docs/screenshots/chordz.png)
 
@@ -14,7 +14,7 @@ rules and the patterns are our own choices and will not match another instrument
 
 ## Status (honest)
 
-- **0.2.0, the first public release. Tested on an MPC Key 61 (MPC OS 3.11).** Not tested on other MPC models.
+- **0.2.1 was tested on an MPC Key 61 (MPC OS 3.11.0.12)** (`tested.json`). Not tested on other MPC models.
 - **Built and tested on the PC** (2026-12-22): engine probe (chord names, keys and scales; every click of the voicing dial moves
   exactly one note; in tune within 3 cents; buttons, pads, hold, pedal and every way of playing; every knob changes the sound; every engine in tune, heard over the whole keyboard, louder and
   brighter when played harder, without folding, runaway or stuck notes; every
@@ -105,6 +105,7 @@ All DSP is our own; no code, tables or samples from anyone else. The design is e
 
 ## Changes
 
+- **0.2.1** (2026-12-23): the first note after a load no longer fades in; it now starts at its full level. Nothing else in the sound or the knobs changed. Tested on the MPC Key 61.
 - **0.2.0** (2026-12-22): five new engines for the chord and the bass (Saws, Organ, Pluck, Mallet, Choir) and 22 programs that use them,
   after the 58 old ones. The names on Shape and Feel follow when the engine or the way of playing changes. The Engine lists grew from 3 to 8:
   recorded automation of an Engine knob from 0.1.0 would now pick another engine; saved projects keep theirs. First public release.

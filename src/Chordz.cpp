@@ -42,7 +42,7 @@ class Chordz : public mpc::Plugin {
         i.vendor = "GreasyCratez";
         i.isInstrument = true;
         i.uniqueId = MPC_FOURCC('C', 'h', 'd', 'z');     // == "uid" in plugin.json
-        i.version = 2000;                               // 0.2.0 = X*10000 + Y*1000 + Z*10
+        i.version = 2010;                               // 0.2.1 = X*10000 + Y*1000 + Z*10
         i.numInputs = 0;
         i.numOutputs = 2;
         i.tailSamples = 441000;
@@ -271,15 +271,17 @@ class Chordz : public mpc::Plugin {
             p[j] = std::isfinite(x) ? x : param(j).def;
         }
         const float rate = ctx.sampleRate >= 16000 && ctx.sampleRate <= 192000 ? float(ctx.sampleRate) : 44100.0f;
-        if (clear.exchange(false, std::memory_order_acq_rel) || sr != rate) {
+        const bool anew = clear.exchange(false, std::memory_order_acq_rel) || sr != rate;
+        if (anew) {
             sr = rate;
             eng->reset(sr); fx->reset(sr);
-            wheel = 0; wheelMoved = false; bassVol = 0;
+            wheel = 0; wheelMoved = false;
             liveQuiet = int(2 * sr);
             for (int& x : shown) x = -1;
             wordsOf = -1; wordsIn = 0;
         }
         derive(p, ctx);
+        if (anew) bassVol = set_.volume;                                         // the first bass note must not fade in
         const bool through = p[kbassfx] > 0.5f;
         const float volK = timeCoef(0.012f, sr);
         int event = 0, done = 0;

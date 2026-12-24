@@ -443,6 +443,7 @@ struct Fx {
         const float sr = c.sr;
         float in = 0;
         for (int i = 0; i < n; ++i) in = std::max(in, std::max(std::fabs(L[i]), std::fabs(R[i])));
+        if (idle > (long)(6 * sr)) vol = c.volume;               // still asleep: the note that wakes it starts at its full level
         if (playing || in > 1e-6f || level > 2e-6f) idle = 0; else idle += n;
         if (idle > (long)(6 * sr))                               // asleep: only the rotors and the tremolo's clock keep turning
         {
