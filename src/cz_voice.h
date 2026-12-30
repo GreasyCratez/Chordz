@@ -25,7 +25,7 @@ struct Common {                                   // what every voice shares in 
 
 struct Voice {
     bool on = false, gate = false, legato = false;
-    int note = 60, tag = 0, key = 0; int64_t age = 0; long left = -1;     // left: samples until the note ends by itself, -1 = held
+    int note = 60, tag = 0, key = 0; int64_t age = 0; uint32_t serial = 0; long left = -1;     // left: samples until the note ends by itself, -1 = held
     float vel = 0, pan = 0, off = 0;                              // off: detune in semitones (slop)
     float pitch = 60, p1 = 0, p2 = 0, m1 = 0, m2 = 0, ps = 0, env = 0, strike = 0, amp = 0, pw = 0.5f, pwP = 0;
     int stage = 0;
@@ -37,7 +37,7 @@ struct Voice {
     {
         if (!on) { env = 0; amp = 0; std::memset(ic, 0, sizeof ic); p1 = rng.uni(); p2 = rng.uni(); m1 = m2 = 0; ps = 0; bar = 1; pwP = rng.uni(); g = 0; more.fresh(rng); }
         if (!glide || !on) pitch = (float)n;
-        on = gate = true; note = n; vel = v; pan = panTo; off = offTo; left = gateFor; stage = 0; strike = 1; more.hit = true;
+        ++serial; on = gate = true; note = n; vel = v; pan = panTo; off = offTo; left = gateFor; stage = 0; strike = 1; more.hit = true;
     }
     void stop() { gate = false; left = -1; }
     void kill() { on = gate = false; env = amp = 0; }

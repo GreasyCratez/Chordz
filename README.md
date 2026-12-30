@@ -14,6 +14,7 @@ rules and the patterns are our own choices and will not match another instrument
 
 ## Status (honest)
 
+- **MIDI out (not released yet)**: tried on a first-generation MPC Live, where another track plays Chordz's notes. Not tried on other models, nor with the 64-bit build.
 - **0.2.1 was tested on an MPC Key 61 (MPC OS 3.11.0.12)** (`tested.json`). Not tested on other MPC models.
 - **Built and tested on the PC** (2026-12-22): engine probe (chord names, keys and scales; every click of the voicing dial moves
   exactly one note; in tune within 3 cents; buttons, pads, hold, pedal and every way of playing; every knob changes the sound; every engine in tune, heard over the whole keyboard, louder and
@@ -58,6 +59,7 @@ voicing up, 11 hold, 12 bass on or off.
 | 1 | **PLAY** | The screen (chord, its notes, key), the eight buttons, two octaves of keys that light up: lime is the chord, tangerine the bass. VOICE: Voicing, Bass, Spread. PERFORM: Perform, Feel, Rate, Key. SOUND: Tone, Bass Vol, FX, Volume |
 | 2 | **CHORD** | KEY: Key, Scale (7), Double, Follow Octave. PATTERN: Order, Pattern (12), Gate, Swing. BUTTONS: Chord Keys, Layout, Hold, Mod Wheel. TUNE: Octave, Transpose, Fine Tune, Bend |
 | 3 | **SOUND** | SOURCE: Engine (eight, see below), Shape, Color, Sub. LAYER: Detune, Stereo, Vibrato, Rate. FILTER: Cutoff, Resonance, Env, Touch. SHAPE: Attack, Decay, Sustain, Release |
+| 3 again | **MIDI** | Output (Internal, MIDI, Both), Send, Chord Ch., Bass Ch., where both go right now, and how to set it up |
 | 4 | **BASS** | BASS: Mode (Off, Chords, Always, Solo), Move, Glide, Level. Its own SOURCE, FILTER and SHAPE |
 | 5 | **MOTION** | Chorus (five types), Phaser, Tremolo (amp, pan, harmonic; in time), Drive, Squeeze, Tape, Bass In FX |
 | 6 | **SPACE** | Echo (in time), Reverb, Volume, Width, FX, and a short how-to-play |
@@ -82,10 +84,34 @@ Pluck and Mallet die away by themselves like the real thing, also with Sustain a
 Every page is laid out in vertical columns of four for the Q-Links. The voicing dial takes the place of two knobs on the screen but is
 one Q-Link, the top one of its column.
 
+## MIDI out: play other tracks
+
+MPC OS ignores the MIDI a plugin sends the usual way, so Chordz opens a MIDI port of its own, **Chordz MIDI Out**.
+
+1. Put Chordz on a track. Press the SOUND key again to reach the MIDI page and set **OUTPUT**: Internal (Chordz's own sound), MIDI (only the other
+   track) or Both. **SEND** picks Chord+Bass, Chord or Bass.
+2. On the track with the instrument you want to hear, choose that port as the MIDI input and set **MONITOR** to In or Merge. On Auto
+   the track only listens while it is armed, so it stays silent when you play Chordz's track.
+
+The MPC normally turns a new port on by itself. If Chordz MIDI Out is not in the list of MIDI inputs, open Preferences → MIDI and enable **Track** for it.
+
+**Chord on one track, bass on another:** leave SEND on Chord+Bass and give CHORD CH. and BASS CH. two different channels. On each track, set the MIDI
+input channel to the one of the part it plays. A track that listens to all channels plays both.
+
+What goes out is what Chordz plays: strum, slop, arp, patterns, harp, the voicing dial under a held chord and the bass moves, with their
+velocities. **CHORD CH.** is the chord's (Ch 2 at first), **BASS CH.** the bass's (Ch 3 at first; As chord = together); Off sends nothing. Pitch bend and pressure go along, and the mod
+wheel when it does not turn a dial. Sustain is not sent: Chordz holds the notes itself. Notes go out once an audio block, so within about 3 ms.
+Bass Mode Solo sends no chord, because none sounds.
+
+The MPC can feed the port back into Chordz's own track. To make a feedback loop impossible, Chordz ignores what comes in on a channel
+it sends on, and never sends on the channel your keys use: that is mostly Ch 1, so the lists go from Off to Ch 2. If your
+keys use another one, the read-out says so (`Ch 5 is your keys'`): pick another channel. If it says `no MIDI port`, the MPC gave
+none, and Chordz keeps its own sound. All Chordz in a project share one port: give each its own channel. Picking a program keeps these four settings.
+
 ## Not in this version
 
 No MPE, no looper or drum machine (the MPC is better at both), no user samples (nothing here is
-sampled), no MIDI out (an MPC plugin cannot send MIDI, so the chords cannot play another track), no layout of its own for the MPC
+sampled), no layout of its own for the MPC
 desktop software (it shows the touch pages), no hardware-controller CC map.
 
 ## Install
@@ -101,10 +127,12 @@ bank, engine probe, native build, skin, logo check, tile, arm32 + arm64, host si
 The plates in `tools/chassis/` are baked art (Blender 5.x): `python tools/panel_paint.py`, then
 `blender -b -P tools/render_plates.py -- --all`. The normal build never runs Blender.
 
-All DSP is our own; no code, tables or samples from anyone else. The design is explained in `docs/DESIGN.md`.
+All DSP is our own; no code, tables or samples from anyone else in it. The MIDI port (`src/cz_midiout.h`) is after
+[Chordsmith](https://github.com/jacob-sabella/mpc-vst-chordsmith) by Jacob Sabella (MIT). The design is explained in `docs/DESIGN.md`.
 
 ## Changes
 
+- **Not released yet**: MIDI out to other tracks, off at first, on a page of its own behind the SOUND key. The other pages, the sound, the programs and saved projects are unchanged.
 - **0.2.1** (2026-12-23): the first note after a load no longer fades in; it now starts at its full level. Nothing else in the sound or the knobs changed. Tested on the MPC Key 61.
 - **0.2.0** (2026-12-22): five new engines for the chord and the bass (Saws, Organ, Pluck, Mallet, Choir) and 22 programs that use them,
   after the 58 old ones. The names on Shape and Feel follow when the engine or the way of playing changes. The Engine lists grew from 3 to 8:
@@ -123,5 +151,5 @@ All GreasyCratez plugins: [greasy.wtf/cratez](https://greasy.wtf/cratez).
 
 ## Licence
 
-MIT, Copyright (c) 2026 GreasyCratez. Fonts: Barlow, Barlow Semi Condensed and Titillium Web (SIL Open Font License, see
+MIT, Copyright (c) 2026 GreasyCratez. MIDI port after Chordsmith, Copyright (c) 2026 Jacob Sabella, MIT. Fonts: Barlow, Barlow Semi Condensed and Titillium Web (SIL Open Font License, see
 `tools/fonts/`).

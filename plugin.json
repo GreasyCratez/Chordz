@@ -12,7 +12,7 @@
   "category": "Synth",
   "file32": "VST/chordz-arm32.so",
   "file64": "VST/chordz-arm64.so",
-  "description": "Chord synth: one key plays a whole chord. Eight chord buttons (dim, min, maj, sus and 6, m7, M7, 9) on the screen, the pads or the lowest keys; a key lock that picks the right chord for every note; a voicing dial that rolls the chord through its inversions while it sounds; its own bass voice under the chord; strum, slop, arpeggio, pattern and harp; eight sound engines (analog, FM, reed, stacked saws, organ, plucked string, mallet, choir); chorus, phaser, tremolo, tape, echo, reverb.",
+  "description": "Chord synth: one key plays a whole chord. Eight chord buttons (dim, min, maj, sus and 6, m7, M7, 9) on the screen, the pads or the lowest keys; a key lock that picks the right chord for every note; a voicing dial that rolls the chord through its inversions while it sounds; its own bass voice under the chord; strum, slop, arpeggio, pattern and harp; eight sound engines (analog, FM, reed, stacked saws, organ, plucked string, mallet, choir); chorus, phaser, tremolo, tape, echo, reverb; MIDI out to other tracks.",
   "url": "https://greasy.wtf/cratez",
   "license": "MIT"
 }

@@ -10,7 +10,8 @@ UID = "Chdz"
 DESCRIPTION = ("Chord synth: one key plays a whole chord. Eight chord buttons (dim, min, maj, sus and 6, m7, M7, 9) on the "
                "screen, the pads or the lowest keys; a key lock that picks the right chord for every note; a voicing dial "
                "that rolls the chord through its inversions while it sounds; its own bass voice under the chord; strum, "
-               "slop, arpeggio, pattern and harp; eight sound engines (analog, FM, reed, stacked saws, organ, plucked string, mallet, choir); chorus, phaser, tremolo, tape, echo, reverb.")
+               "slop, arpeggio, pattern and harp; eight sound engines (analog, FM, reed, stacked saws, organ, plucked string, mallet, choir); chorus, phaser, tremolo, tape, echo, reverb; "
+               "MIDI out to other tracks.")
 root = pathlib.Path(__file__).resolve().parents[1]
 
 PERFORM = ["Block", "Strum", "Strum 2", "Slop", "Arp", "Arp 2", "Pattern", "Harp"]
@@ -32,6 +33,9 @@ TREMS = ["Amp", "Pan", "Harmonic"]
 TRATES = ["1 Bar", "1/2", "1/4", "1/8 D", "1/8", "1/8 T", "1/16"]
 ETIMES = ["1/16", "1/8 T", "1/8", "1/8 D", "1/4", "1/4 D", "1/2", "Slap", "Tape"]
 OFFON = ["Off", "On"]
+OUTPUTS = ["Internal", "MIDI", "Both"]
+SENDS = ["Chord+Bass", "Chord", "Bass"]
+CHANNELS = ["Off"] + ["Ch %d" % n for n in range(2, 17)]        # Off where Ch 1 would be: the keys and pads play there, and nothing is sent on their channel
 
 pages = {}      # page -> list of columns, each (caption, [parameter indices])
 params = []     # (id, name, default, lo, hi, unit, kind, choices, decimals)
@@ -214,13 +218,27 @@ for _g in range(GROUPS):
     whole("lkey%d" % _g, "Lit Keys %d" % (_g + 1), 0, 0, 26)
 for _id, _name in (("sname", "Chord Name"), ("snotes", "Chord Notes"), ("sinfo", "Chord Info")):
     whole(_id, _name, 0, 0, 65535)
+whole("chordto", "Chord Goes To", 0, 0, 63)          # MIDI page: where the chord and the bass go right now, in words
+whole("bassto", "Bass Goes To", 0, 0, 63)
+
+# MIDI out: after the display parameters, because the ids are permanent and automation goes by number.
+# The factory programs stop before these, so picking a program keeps the routing.
+page("MIDI")
+col("MIDI OUT")
+choice("output", "Output", OUTPUTS, 0)               # what is heard: Chordz itself, the other tracks, or both
+choice("send", "MIDI Send", SENDS, 0)
+# Lists, not whole numbers: only a list moves one step a click of the MPC's wheel.
+choice("chordch", "MIDI Chord Ch", CHANNELS, 1)
+choice("midibass", "MIDI Bass Ch", ["Off", "As chord"] + CHANNELS[1:], 3)
 
 ID = {p[0]: i for i, p in enumerate(params)}
 for _cols in pages.values():
     for _, s in _cols:
         s[:] = [ID[x[1]] if isinstance(x, tuple) else x for x in s]
 SOUND = ID["ltype"]
-TABS = [("PLAY", 0, 0), ("CHORD", 1, 0), ("SOUND", 2, 0), ("BASS", 3, 0), ("MOTION", 4, 0), ("SPACE", 5, 0)]
+LIVE = ID["output"] - SOUND                         # the display parameters
+TABS = [("PLAY", 0, 0), ("CHORD", 1, 0), ("SOUND", 2, 0), ("BASS", 3, 0), ("MOTION", 4, 0), ("SPACE", 5, 0),
+        ("MIDI", 2, 1)]                              # the MPC has six keys: press the SOUND key again
 BUTTONS = ["dim", "min", "maj", "sus", "six", "m7", "maj7", "nine"]
 
 
@@ -232,7 +250,7 @@ def generate():
     (root / "plugin.json").write_text(json.dumps(p, indent=2) + "\n")
     src = ["// Written by tools/panel.py: do not edit. The order and the ids are permanent.", "#pragma once",
            '#include "mpc_plugin.h"', "namespace cz {", "enum Param { " + ", ".join("k" + a[0] for a in params) + ", Count };",
-           "constexpr int kSound = k%s, kGroups = %d;" % (params[SOUND][0], GROUPS),
+           "constexpr int kSound = k%s, kLive = %d, kGroups = %d;" % (params[SOUND][0], LIVE, GROUPS),
            "inline mpc::Param descriptor(int i) {", "    switch (i) {"]
     for i, (id, name, v, lo, hi, u, k, c, dec) in enumerate(params):
         a = '%s,%s,%s,""' % (lo, hi, v)              # the unit is part of the value's text, so no host shows it twice
