@@ -47,7 +47,7 @@ TANGERINE_INK = (138, 42, 0)      # the bass, as print
 ZERO_INK = (150, 24, 10)          # the middle mark of a knob that goes both ways
 FOCUS = (232, 92, 24)
 
-BASS_IDS = {"bassdial", "basslevel", "bassfx", "bmode", "bmove", "glide"} | {p[0] for p in panel.params if p[0].startswith("b") and p[0] != "bend"}
+BASS_IDS = {"bassdial", "basslevel", "bassfx", "bmode", "bmove", "glide", "midibass", "bassto"} | {p[0] for p in panel.params if p[0].startswith("b") and p[0] != "bend"}
 
 
 def is_bass(i):
@@ -138,6 +138,7 @@ SUBTITLE = {
     "BASS": "the note underneath",
     "MOTION": "chorus, phaser, tremolo and color",
     "SPACE": "echo, reverb and output",
+    "MIDI": "chords for other tracks",
 }
 # Notes: (column, title, paragraphs). They fill the columns a page does not use; panel_paint breaks the lines.
 NOTES = {
@@ -147,12 +148,29 @@ NOTES = {
         "Two types at once make more: min + maj is a fifth, maj + sus is sus2, dim + maj is augmented.",
         "The mod wheel turns the voicing dial.",
     ])],
+    "MIDI": [(1, "PLAY OTHER TRACKS", [
+        "1. Set OUTPUT to MIDI, or to Both to hear Chordz's internal sound as well.",
+        "2. On the track to play, pick Chordz MIDI Out as MIDI input and set MONITOR to In or Merge.",
+        "Not in the list? In the MPC's Preferences, MIDI page, turn on Track for Chordz MIDI Out.",
+    ]), (2, "SPLIT CHORD + BASS", [
+        "1. Give CHORD CH. and BASS CH. two different channels.",
+        "2. Chord's track: set its MIDI input channel to CHORD CH.",
+        "3. Bass's track: set it to BASS CH.",
+        "To keep them together, set BASS CH. to As chord.",
+    ]), (3, "CHANNELS", [
+        "Ch 1 is left out: your keys and pads play Chordz on it.",
+        "Off: that part is not sent.",
+        "With several Chordz, give each its own channels.",
+        "Below: what goes out right now, and where.",
+    ])],
 }
+# MIDI: two more read-outs at the foot of the last column: where the chord and the bass go right now
+STATUS = [("chordto", (956, 498, 1224, 540)), ("bassto", (956, 558, 1224, 600))]
 NOTE_SIZE, NOTE_PITCH, NOTE_GAP = 23, 30, 17
 
 PREFIX = ("Bass ", "Vibrato ", "Chorus ", "Phaser ", "Tremolo ", "Echo ", "Reverb ")
 NAMES = {"voicing": "VOICING", "bassdial": "BASS", "basslevel": "BASS VOL", "bassfx": "BASS IN FX", "vrate": "VIB. RATE", "follow": "FOLLOW OCT.", "zone": "CHORD KEYS",
-         "bsub": "SUB"}
+         "bsub": "SUB", "send": "SEND", "chordch": "CHORD CH.", "midibass": "BASS CH."}
 OWN = {"Chorus": "AMOUNT", "Phaser": "AMOUNT", "Tremolo": "AMOUNT", "Echo": "AMOUNT", "Reverb": "AMOUNT"}
 
 

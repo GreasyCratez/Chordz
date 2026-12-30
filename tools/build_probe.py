@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-sdk = root.parents[1]
+sdk = Path(os.environ.get("MPC_SDK", root.parents[1])).resolve()
 sys.path.insert(0, str(sdk / "tools"))
 from build import find_zig  # noqa: E402
 

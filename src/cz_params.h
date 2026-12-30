@@ -2,8 +2,8 @@
 #pragma once
 #include "mpc_plugin.h"
 namespace cz {
-enum Param { kvolume, kvoicing, kbassdial, kspread, kperform, kfeel, krate, kkey, ktone, kbasslevel, kfx, kscale, kdouble, kfollow, korder, kpattern, kgate, kswing, kzone, klayout, khold, kwheel, koct, ktrans, ktune, kbend, kengine, kshape, kcolor, ksub, kdetune, kwide, kvibrato, kvrate, kcutoff, kreso, kenv, ktouch, kattack, kdecay, ksustain, krelease, kbmode, kbmove, kglide, kbengine, kbshape, kbcolor, kbsub, kbcutoff, kbreso, kbenv, kbdrive, kbattack, kbdecay, kbsustain, kbrelease, kchorus, kctype, kcrate, kcdepth, kphaser, kprate, kpdepth, kpfb, ktremolo, kttype, ktrate, ktshape, kdrive, ksqueeze, ktape, kbassfx, kecho, ketime, kerep, ketone, kreverb, krsize, krdamp, kair, kwidth, kdim, kmin, kmaj, ksus, ksix, km7, kmaj7, knine, kltype, klext, klkey0, klkey1, klkey2, klkey3, klkey4, klkey5, klkey6, klkey7, ksname, ksnotes, ksinfo, Count };
-constexpr int kSound = kltype, kGroups = 8;
+enum Param { kvolume, kvoicing, kbassdial, kspread, kperform, kfeel, krate, kkey, ktone, kbasslevel, kfx, kscale, kdouble, kfollow, korder, kpattern, kgate, kswing, kzone, klayout, khold, kwheel, koct, ktrans, ktune, kbend, kengine, kshape, kcolor, ksub, kdetune, kwide, kvibrato, kvrate, kcutoff, kreso, kenv, ktouch, kattack, kdecay, ksustain, krelease, kbmode, kbmove, kglide, kbengine, kbshape, kbcolor, kbsub, kbcutoff, kbreso, kbenv, kbdrive, kbattack, kbdecay, kbsustain, kbrelease, kchorus, kctype, kcrate, kcdepth, kphaser, kprate, kpdepth, kpfb, ktremolo, kttype, ktrate, ktshape, kdrive, ksqueeze, ktape, kbassfx, kecho, ketime, kerep, ketone, kreverb, krsize, krdamp, kair, kwidth, kdim, kmin, kmaj, ksus, ksix, km7, kmaj7, knine, kltype, klext, klkey0, klkey1, klkey2, klkey3, klkey4, klkey5, klkey6, klkey7, ksname, ksnotes, ksinfo, kchordto, kbassto, koutput, ksend, kchordch, kmidibass, Count };
+constexpr int kSound = kltype, kLive = 15, kGroups = 8;
 inline mpc::Param descriptor(int i) {
     switch (i) {
     case 0: return mpc::floatParam("volume","Volume",-40,6,-6,"",1);
@@ -109,8 +109,14 @@ inline mpc::Param descriptor(int i) {
     case 100: return mpc::intParam("sname","Chord Name",0,65535,0,"");
     case 101: return mpc::intParam("snotes","Chord Notes",0,65535,0,"");
     case 102: return mpc::intParam("sinfo","Chord Info",0,65535,0,"");
+    case 103: return mpc::intParam("chordto","Chord Goes To",0,63,0,"");
+    case 104: return mpc::intParam("bassto","Bass Goes To",0,63,0,"");
+    case 105: return mpc::choiceParam("output","Output",{"Internal","MIDI","Both"},0);
+    case 106: return mpc::choiceParam("send","MIDI Send",{"Chord+Bass","Chord","Bass"},0);
+    case 107: return mpc::choiceParam("chordch","MIDI Chord Ch",{"Off","Ch 2","Ch 3","Ch 4","Ch 5","Ch 6","Ch 7","Ch 8","Ch 9","Ch 10","Ch 11","Ch 12","Ch 13","Ch 14","Ch 15","Ch 16"},1);
+    case 108: return mpc::choiceParam("midibass","MIDI Bass Ch",{"Off","As chord","Ch 2","Ch 3","Ch 4","Ch 5","Ch 6","Ch 7","Ch 8","Ch 9","Ch 10","Ch 11","Ch 12","Ch 13","Ch 14","Ch 15","Ch 16"},3);
     default: return {};
     }
 }
-constexpr const char* unitOf[] = {"dB","","","","","%","","","","%","%","","","","","","%","%","","","","","","st","ct","st","","%","%","%","%","%","%","Hz","%","%","","%","%","%","%","%","","","%","","%","%","%","%","%","","%","%","%","%","%","%","","Hz","%","%","Hz","%","%","%","","","%","%","%","%","","%","","%","%","%","%","%","%","%","","","","","","","","","","","","","","","","","","","","",""};
+constexpr const char* unitOf[] = {"dB","","","","","%","","","","%","%","","","","","","%","%","","","","","","st","ct","st","","%","%","%","%","%","%","Hz","%","%","","%","%","%","%","%","","","%","","%","%","%","%","%","","%","%","%","%","%","%","","Hz","%","%","Hz","%","%","%","","","%","%","%","%","","%","","%","%","%","%","%","%","%","","","","","","","","","","","","","","","","","","","","","","","","","","",""};
 }

@@ -234,6 +234,14 @@ def key_strip(masks, plates, g):
     return im
 
 
+def status():
+    """MIDI: where the chord and the bass go, in words"""
+    for pid, (x0, y0, x1, y1) in G.STATUS:
+        ink = G.TANGERINE if G.is_bass(ID[pid]) else G.LIME
+        kids.append(entry(pid, "Label", value_label(ink, 25), rect(x0 + 10, y0, x1 - x0 - 16, y1 - y0), "No", "Show", "Always", remap=[("Data", handle(ID[pid]))]))
+        live_text(x0 + 10, y0, x1 - x0 - 16, y1 - y0, SHOW[pid][1], 25, ink)
+
+
 def the_face():
     x0, _, x1, _ = G.SCREEN
     for pid, top, high, size in G.SCREEN_LINES:
@@ -297,6 +305,8 @@ for name in G.PAGES:
     fg, kids = Image.new("RGBA", bg.size), []
     if name == "PLAY":
         the_face()
+    if name == "MIDI":
+        status()
     groups, boxes = [], []
     for caption, (fx0, fy0, fx1, fy1), column in G.columns(name):
         for i, q in column:
@@ -318,7 +328,7 @@ for a in range(len(touch)):
         if ta == tb and ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
             sys.exit("touch areas overlap on page %d: %s / %s" % (ta + 1, na, nb))
 placed = {n for _, n, *_ in touch}
-missing = [p[1] for p in panel.params[:panel.SOUND] if p[1] not in placed]
+missing = [p[1] for p in panel.params[:panel.SOUND] + panel.params[panel.SOUND + panel.LIVE:] if p[1] not in placed]
 assert not missing, "not on any page: %s" % missing
 assert len(tabs) == len(panel.TABS)
 
@@ -332,6 +342,11 @@ for name, im in assets.items():
 print("skin: %d images, film strips and pictures unpack to %.1f MB (pages %.1f MB)" %
       (len(assets), total / 1e6, len(tabs) * G.W * G.H * 4 / 1e6))
 
+order = sorted(range(len(tabs)), key=lambda n: panel.TABS[n][1:])          # a sub-page goes right after its key's first page
+tabs, links = [tabs[n] for n in order], [links[n] for n in order]
+for p in P:      # what the plugin says while the skin is built ends up on the MPC for good
+    q = panel.params[p["index"]]
+    assert q[6] != "choice" or p["choices"] == q[7], "%s: the plugin names its choices %s" % (q[1], p["choices"])
 strings = [obj(("key", handle(p["index"])), ("value", p["choices"]))
            for p in P if p["choices"] and panel.params[p["index"]][6] == "choice"]
 info = obj(("version", 1), ("type", "CompleteDescription"))

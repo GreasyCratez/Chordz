@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[1]
 exe = str(root / "build" / ("probe.exe" if os.name == "nt" else "probe"))
 only = "--bank" in sys.argv
 (root / "build/demo").mkdir(parents=True, exist_ok=True)
-names = ["bank%d" % k for k in range(4)] + ([] if only else ["chord", "play", "fold", "stress", "show"] + ["engines%d" % k for k in range(8)] + ["parts%d" % k for k in range(4)])
+names = ["bank%d" % k for k in range(4)] + ([] if only else ["chord", "play", "midi", "fold", "stress", "show"] + ["engines%d" % k for k in range(8)] + ["parts%d" % k for k in range(4)])
 jobs = [(n, subprocess.Popen([exe, n] + (["--wav"] if n.startswith("bank") and "--wav" in sys.argv else []), cwd=root, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)) for n in names]
 bad = 0

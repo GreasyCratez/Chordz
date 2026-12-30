@@ -366,6 +366,9 @@ def render_page(page_name, state="rest"):
             knob(*p["knob"], *G.KNOB, top, 40)
         window(p["window"])
 
+    if page_name == "MIDI":
+        for _, q in G.STATUS:
+            window(q)
     if page_name == "PLAY":
         window(G.SCREEN, 7, 0.10)
         glow = {"rest": None, "lit": (srgb((170, 246, 40)), 1.15), "bass": (srgb((255, 120, 20)), 1.25)}[state]

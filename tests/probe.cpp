@@ -1,4 +1,4 @@
-// Chordz probe: runs the real plugin class with no host.   build/probe [chord play parts bank stress speed] [--wav]
+// Chordz probe: runs the real plugin class with no host.   build/probe [chord play midi parts bank stress speed] [--wav]
 // chord: the chord rules, names, voicing. play: buttons, holds, dials, clock, perform modes, bass, screen. parts: every knob does
 // something. bank: every program is finite, audible, balanced and ends. Writes build/levels*.txt for tools/bank.py --level.
 #define GC_PLUGIN_ENTRY(X)
@@ -233,6 +233,103 @@ static void playing() {
     block(128, {E::noteOn(0, 37, 100)}); run(.1); check(plugin->getInt(klext) == 2, "the m7 lamp"); want(shownText(ksname), "G7", "chord name");
     std::printf("play: keys, buttons, pads, dials, pedal, hold, strum, slop, harp, arp, patterns, bass and screen behave\n");
 }
+// MIDI out: what a track listening to the port would hear. `heard` counts the notes that sound there.
+struct Sent { int kind, ch, a, b; };
+static std::vector<Sent> sent;
+static int heard[16][128];
+static bool refuse = false;
+static bool listen(int kind, int ch, int a, int b) {
+    if (refuse) return false;
+    sent.push_back({kind, ch, a, b});
+    if (kind == 0x90) { check(!heard[ch][a], "a note is let go before it is struck again"); check(b >= 1 && b <= 127, "velocity"); heard[ch][a] = 1; }
+    if (kind == 0x80) heard[ch][a] = 0;
+    return true;
+}
+static std::string there(int ch) { std::string s; for (int n = 0; n < 128; n++) if (heard[ch - 1][n]) s += (s.empty() ? "" : " ") + std::to_string(n); return s; }
+static int count(int kind, int ch = -1) { int n = 0; for (auto& e : sent) n += e.kind == kind && (ch < 0 || e.ch == ch - 1); return n; }
+static void quiet(const char* what) { for (int c = 1; c <= 16; c++) want(there(c), "", what); }
+static void midiOut() {
+    // the names of the list stay the same whatever the port does (they are baked into the skin); no port is told on Channel
+    MidiPort::tap() = listen; delete plugin; plugin = new Chordz(); auto names = [] { std::string s; for (int k = 0; k < 3; k++) { std::string t; if (!plugin->formatValue(koutput, float(k), t)) t = plugin->param(koutput).display(float(k)); s += t + " "; } return s; };
+    want(names(), "Internal MIDI Both ", "Output's names with a port"); setp(koutput, 1); run(2.2); want(shownText(kchordto), "Chord: sent on Ch 2", "where the chord goes"); want(shownText(kbassto), "Bass: sent on Ch 3", "the bass on a channel of its own"); setp(ksend, 1); run(.1); want(shownText(kbassto), "Bass: not sent", "the chord alone");
+#if !defined(__linux__)
+    delete plugin; MidiPort::tap() = nullptr; plugin = new Chordz(); want(names(), "Internal MIDI Both ", "Output's names without a port"); setp(koutput, 1); run(2.2); want(shownText(kchordto), "Chord: no MIDI port", "no port is said");
+#endif
+    delete plugin; plugin = nullptr;
+    MidiPort::tap() = listen;
+    auto begin = [](int mode) { dry(); setp(koutput, mode ? 2 : 0); setp(ksend, mode == 3 ? 0.f : float(mode)); setp(kmidibass, 1); block(128); sent.clear(); };      // 1 chord, 2 bass, 3 both
+    // off, which is the default: nothing leaves
+    dry(); check(plugin->get(koutput) == 0, "MIDI out is off in a new Chordz"); block(128, {E::noteOn(0, 60, 100)}); run(.1); check(sent.empty(), "off: nothing is sent");
+    // chord, bass, both, own channels
+    begin(1); block(128, {E::noteOn(0, 60, 100)}); want(there(2), "55 60 64", "the chord on channel 2"); check(sent[0].b == 100, "the key's velocity");
+    block(128, {E::noteOn(0, 42, 100)}); run(.02); block(128, {E::noteOff(0, 60)}); run(.1); quiet("key up");
+    begin(2); block(128, {E::noteOn(0, 60, 100)}); want(there(2), "36", "the bass alone"); block(128, {E::noteOff(0, 60)}); quiet("bass off");
+    begin(3); block(128, {E::noteOn(0, 60, 100)}); want(there(2), "36 55 60 64", "both on one channel");
+    setp(kmidibass, 5); block(128); want(there(2), "55 60 64", "the bass moves to its own channel"); want(there(5), "36", "the bass moves to its own channel");
+    setp(kchordch, 8); block(128); want(there(9), "55 60 64", "another channel under a held chord"); want(there(2), "", "nothing stays on the old one");
+    // as it comes: the chord on 2 without its bass, the bass alone on 3
+    delete plugin; plugin = new Chordz(); plugin->prepare(rate, 512); setp(koutput, 1); block(128); block(128, {E::noteOn(0, 60, 100)}); want(there(2), "55 60 64", "chord without bass"); want(there(3), "36", "bass alone"); block(128, {E::noteOff(0, 60)}); run(.1); quiet("both let go");
+    begin(3); setp(kmidibass, 5); setp(kchordch, 8); block(128, {E::noteOn(0, 60, 100)});
+    // the dial: only the note that moves
+    sent.clear(); setp(kvoicing, 1); block(128); want(there(9), "60 64 67", "the dial"); check(sent.size() == 2, "one note off, one note on");
+    setp(koutput, 0); block(128); quiet("switched off under a held chord");
+    // echoes: everything sent comes straight back, in the next block, note for note and moved by a scale: no new chords
+    for (int moved : {0, 1}) {
+        begin(3); setp(kmidibass, 3); setp(kperform, ARP); setp(krate, 7); int keyed = 0;
+        for (int b = 0; b < 1600; b++) {
+            const std::vector<Sent> back = sent; sent.clear();
+            std::vector<E> ev; if (b % 200 == 0) ev.push_back(E::noteOn(0, 60 + (b / 200) % 5, 100)); if (b % 200 == 150) ev.push_back(E::noteOff(0, 60 + (b / 200) % 5));
+            for (auto& s : back) ev.push_back(s.kind == 0x90 ? E::noteOn(s.ch, s.a + moved, s.b) : E::noteOff(s.ch, s.a + moved));
+            mpc::ProcessContext c; c.outputs = out; c.numOutputs = 2; c.numFrames = 128; c.sampleRate = rate; c.midi = ev.data(); c.numMidiEvents = int(ev.size()); plugin->process(c);
+            check(plugin->engine().nHeld <= 1, "an echo is not a key"); keyed = std::max(keyed, plugin->engine().nHeld);
+        }
+        check(keyed == 1, "the keys still play"); run(.3); quiet("after the echoes");
+    }
+    // an echo that is late, after the channel was changed
+    begin(1); block(128, {E::noteOn(0, 60, 100)}); setp(kchordch, 3); block(128); block(128, {E::noteOn(1, 64, 100)}); check(plugin->engine().nHeld == 1, "a late echo on the old channel"); run(1.1); block(128, {E::noteOn(1, 64, 100)}); check(plugin->engine().nHeld == 2, "a second later that channel is free again");
+    // the keys' own channel: refused and said so
+    begin(1); setp(kchordch, 3); run(2.2); block(128, {E::noteOn(1, 60, 100)}); setp(kchordch, 1); block(128); sent.clear(); run(.3); check(count(0x90) == 0, "never on the keys' channel"); want(there(2), "", "never on the keys' channel"); want(shownText(kchordto), "Chord: Ch 2 is your keys'", "the clash is shown");
+    setp(kchordch, 3); block(128); want(there(4), "55 60 64", "and plays once it is changed"); check(gated().size() == 3, "own sound all along");
+    // pads and keys on two channels: a release always gets through
+    begin(1); setp(kchordch, 3); run(2.2); block(128, {E::noteOn(1, 60, 100)}); setp(kchordch, 1); block(128, {E::noteOn(2, 62, 100)}); check(plugin->engine().nHeld == 2, "two keys are down"); block(128, {E::noteOff(1, 60)}); block(128, {E::noteOff(2, 62)}); run(.1); check(plugin->engine().nHeld == 0, "both keys are up"); quiet("two channels of keys");
+    // every choice of the two lists: the channel it names, and never Ch 1
+    for (int k = 0; k < 15; k++) {
+        const int c = k + 2, l = 16 - k;                                       // the chord upwards, the bass downwards; they meet once
+        begin(3); setp(kchordch, float(k + 1)); setp(kmidibass, float(l)); run(2.2); sent.clear(); block(128, {E::noteOn(0, 60, 100)});
+        want(there(c), c == l ? "36 55 60 64" : "55 60 64", "each choice of the chord reaches its channel"); if (c != l) want(there(l), "36", "each choice of the bass reaches its channel");
+        check(count(0x90, 1) == 0, "never on Ch 1"); block(128, {E::noteOff(0, 60)}); run(.1); quiet("every channel ends");
+    }
+    // Off, under a held chord: that part stops, the other goes on; As chord follows the chord
+    begin(3); setp(kmidibass, 3); block(128, {E::noteOn(0, 60, 100)}); want(there(3), "36", "before Off"); setp(kchordch, 0); block(128); want(there(2), "", "chord Off"); want(there(3), "36", "chord Off keeps the bass"); run(.1); want(shownText(kchordto), "Chord: not sent", "chord Off is shown");
+    setp(kmidibass, 1); block(128); quiet("As chord, chord Off"); setp(kchordch, 1); setp(kmidibass, 0); block(128); want(there(2), "55 60 64", "bass Off keeps the chord"); want(there(3), "", "bass Off"); run(.1); want(shownText(kbassto), "Bass: not sent", "bass Off is shown"); check(count(0x90, 1) == 0, "Off is not Ch 1"); block(128, {E::noteOff(0, 60)}); run(.1); quiet("Off ends");
+    // bend, pressure, wheel
+    begin(3); setp(kmidibass, 6); setp(kwheel, 5); block(128, {E::noteOn(0, 60, 100)}); sent.clear(); E bend; bend.size = 3; bend.data[0] = 0xE0; bend.data[1] = 0; bend.data[2] = 96;
+    block(128, {bend, E::cc(0, 1, 50)}); check(count(0xE0, 2) == 1 && count(0xE0, 6) == 1 && sent[0].b == 4096, "bend goes to both"); check(count(0xB0, 2) == 1, "the wheel goes out when it is off here"); setp(kwheel, 0); sent.clear(); block(128, {E::cc(0, 1, 10)}); check(count(0xB0) == 0, "but not while it turns the dial");
+    // all notes off, reset, the plugin removed
+    begin(3); block(128, {E::noteOn(0, 60, 100)}); block(128, {E::cc(0, 123, 0)}); quiet("all notes off"); block(128, {E::noteOn(0, 60, 100)}); plugin->reset(); block(128); quiet("reset"); block(128, {E::noteOn(0, 60, 100)}); check(there(2) != "", "it plays again"); delete plugin; plugin = nullptr; quiet("removed");
+    // the port refuses for a while: the note offs are not lost
+    begin(1); block(128, {E::noteOn(0, 60, 100)}); refuse = true; block(128, {E::noteOff(0, 60)}); refuse = false; block(128); quiet("refused note offs go out later");
+    // own sound off; and a program keeps the routing
+    begin(1); setp(koutput, 1); run(.2); block(128, {E::noteOn(0, 60, 100)}); check(loud() < -200, "MIDI: Chordz itself is silent"); want(there(2), "55 60 64", "while the notes go out");
+    setp(koutput, 2); run(.3); check(loud() > -40, "Both: heard here too"); want(there(2), "55 60 64", "and there");
+    setp(koutput, 1); setp(kchordch, 6); plugin->setProgram(12); check(plugin->get(koutput) == 1 && plugin->get(ksend) == 1 && plugin->get(kchordch) == 6, "a program keeps the routing");
+    // every way of playing and every move of the bass: what is sent is what sounds, and it all ends
+    for (int how = 0; how < 8; how++) for (int move = 0; move < 6; move++) {
+        begin(3); setp(kmidibass, 3); setp(kperform, float(how)); setp(kbmove, float(move)); setp(krate, 5); setp(kgate, 150); setp(kfeel, 60); block(128, {E::noteOn(0, 60, 100)});
+        for (int b = 0; b < 300; b++) { block(128); std::vector<int> g = gated(); g.erase(std::unique(g.begin(), g.end()), g.end()); want(there(2), list(g), "the chord there is the chord here"); }
+        check(count(0x90, 2) >= 3 && count(0x90, 3) >= 1, "notes were sent"); block(128, {E::noteOff(0, 60)}); run(.1); quiet("every way of playing ends");
+    }
+    // a random run ends silent too
+    Rng dice; begin(3);
+    for (int b = 0; b < 12000; b++) {
+        if (dice.uni() < .05f) { const int j = dice.uni() < .3f ? koutput + int(dice.uni() * 4) : int(dice.uni() * kSound); setp(j, plugin->param(j).min + (plugin->param(j).max - plugin->param(j).min) * dice.uni()); }
+        refuse = dice.uni() < .02f;
+        const int note = 30 + int(dice.uni() * 60), ch = dice.uni() < .1f ? 1 : 0; if (dice.uni() < .5f) block(64, {E::noteOn(ch, note, 90)}); else block(64, {E::noteOff(ch, note)});
+    }
+    refuse = false; setp(koutput, 0); block(128); block(128); quiet("a random run ends");
+    delete plugin; MidiPort::tap() = nullptr; plugin = new Chordz();
+    std::printf("midi: chord and bass, channels, echoes, clashes, retries, own sound and every way of playing behave\n");
+}
 static void folding() {
     for (int e = 0; e < ENGINES; e++) for (int note : {72, 84, 96}) {
         if (e == MALLET) continue;                                               // its partials are not harmonics; engines() looks at it
@@ -414,6 +511,7 @@ int main(int argc, char** argv) {
     plugin = new Chordz();
     if (on("chord")) chordRules();
     if (on("play")) playing();
+    if (on("midi")) midiOut();
     if (on("fold")) { folding(); firstNotes(); }
     if (on("engines")) engines();
     for (int k = 0; k < 8; k++) if (!pick.empty() && on(("engines" + std::to_string(k)).c_str())) engines(k, 8);

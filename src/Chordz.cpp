@@ -6,16 +6,19 @@
 //   -> src/cz_engine.h: when they start (block, strum, slop, arp, pattern, harp) -> up to 20 voices (src/cz_voice.h: Analog, FM
 //   or Reed; src/cz_more.h: Saws, Organ, Pluck, Mallet or Choir; two layers and a sub, filter) -> src/cz_fx.h: drive -> squeeze -> phaser -> chorus -> tremolo -> echo -> tape ->
 //   reverb -> width -> volume -> out. The bass is one voice of its own; it joins before the effects or after them (Bass In FX).
+//   The notes the voices play also go out as MIDI (src/cz_midiout.h) when Output is MIDI or Both.
 //
 // Parameters (the list, order and ids live in tools/panel.py, which writes src/cz_params.h; never reorder them):
 //   0 Volume (the MPC nudges parameter 0 on every load, so it is the harmless one), then PLAY, CHORD, SOUND, BASS, MOTION,
 //   SPACE, the eight buttons as on / off, and last the display parameters: which buttons and keys are lit, the chord's name,
 //   its notes and a line of state. They are worked out about thirty times a second on the audio thread, reported only when they
-//   change, never in the two seconds after a load. Nothing in the sound reads them.
+//   change, never in the two seconds after a load. Nothing in the sound reads them. After those the four of MIDI out:
+//   the factory programs stop before them, so picking a program keeps the routing.
 //
 // Realtime: no allocation, locks, files or logging in process(). Everything is built in the constructor and prepare().
 #include "cz_engine.h"
 #include "cz_fx.h"
+#include "cz_midiout.h"
 #include "cz_params.h"
 #include "cz_bank.h"
 #include "gc_preset_report.h"
@@ -27,14 +30,15 @@ using namespace cz;
 class Chordz : public mpc::Plugin {
     std::unique_ptr<Engine> eng;
     std::unique_ptr<Fx> fx;
+    MidiOut mout;
     FxSet set_;
     std::atomic<bool> clear{true};
     std::atomic<uint32_t> noteLo{0}, noteHi{0};            // the chord's notes for the screen, a byte each
-    float sr = 44100.0f, wheel = 0, bassVol = 0;
+    float sr = 44100.0f, wheel = 0, bassVol = 0, own = 1;             // own: our own sound, faded by Output
     bool wheelMoved = false;
     int liveClock = 0, liveQuiet = 0, nextShow = 0;
     int wordsOf = -1, wordsIn = 0;                         // the engines and the way of playing whose words are on the screen
-    int want[Count - kSound] = {}, shown[Count - kSound] = {};
+    int want[kLive] = {}, shown[kLive] = {};
 
     static mpc::PluginInfo infoForHost() {
         mpc::PluginInfo i;
@@ -103,15 +107,29 @@ class Chordz : public mpc::Plugin {
         f.width = pc(kwidth); f.volume = dB(p[kvolume]);
         eng->block();
     }
+    void route(const float* p, int frames) {                                    // where the MIDI goes, once a block
+        const int what = pick(p[ksend], 3), mode = p[koutput] < 0.5f ? 0 : what == 0 ? 3 : what, c = pick(p[kchordch], 16), l = pick(p[kmidibass], 17);
+        const int ch = c ? c : -1, low = l == 0 ? -1 : l == 1 ? ch : l - 1;      // chord: Off, Ch 2...; bass: Off, As chord, Ch 2...; here channels count from 0, -1 = not sent
+        mout.block(mode & 1 ? ch : -1, mode & 2 ? low : -1, frames, sr);
+    }
 
     void midi(const mpc::MidiEvent& e) {
+        if (e.status() < 0x80 || e.status() == 0xF0 || !mout.accept(e.status(), e.channel(), e.note() & 127, e.velocity())) return;
+        event(e);
+        mout.sync(*eng);
+    }
+    void event(const mpc::MidiEvent& e) {
         if (e.isNoteOn()) { eng->noteOn(e.note() & 127, float(e.velocity()) / 127.0f); return; }
         if (e.isNoteOff()) { eng->noteOff(e.note() & 127); return; }
-        if (e.isPitchBend()) { eng->bend = float(e.pitchBend()) / 8192.0f; return; }
-        if (e.isAftertouch()) { eng->press = float(e.data[1] & 127) / 127.0f; return; }
+        if (e.isPitchBend()) { eng->bend = float(e.pitchBend()) / 8192.0f; mout.control(0xE0, 0, e.pitchBend()); return; }
+        if (e.isAftertouch()) { eng->press = float(e.data[1] & 127) / 127.0f; mout.control(0xD0, 0, e.data[1] & 127); return; }
         if (!e.isController()) return;
         const int cc = e.controller(), v = e.controllerValue();
-        if (cc == 1) { wheel = float(v) / 127.0f; wheelMoved = true; }
+        if (cc == 1) {
+            wheel = float(v) / 127.0f; wheelMoved = true;
+            const int wh = pick(get(kwheel), 6);
+            if (wh != 0 && wh != 4) mout.control(0xB0, 1, v);                   // on a dial it already changes the notes
+        }
         else if (cc == 64) eng->setPedal(v >= 64);
         else if (cc == 121) { eng->bend = eng->press = 0; wheel = 0; wheelMoved = false; eng->setPedal(false); }
         else if (cc == 120 || cc == 123) eng->allOff(cc == 120);
@@ -160,14 +178,15 @@ class Chordz : public mpc::Plugin {
         noteLo.store(lo, std::memory_order_relaxed); noteHi.store(hi, std::memory_order_relaxed);
         w(ksnotes) = lo | hi ? std::max(1, hash(lo, hi)) : 0;
         w(ksinfo) = hash(uint32_t(g.s.key * 8 + g.s.scale), uint32_t(g.s.perform * 64 + g.s.bmode * 4 + (g.s.hold ? 1 : 0)));
+        w(kchordto) = mout.state(false); w(kbassto) = mout.state(true);
         int sent = 0;
-        for (int i = 0; i < Count - kSound && sent < 8; i++) {                  // at most eight reports a look
-            const int j = (nextShow + i) % (Count - kSound);
+        for (int i = 0; i < kLive && sent < 8; i++) {                           // at most eight reports a look
+            const int j = (nextShow + i) % kLive;
             if (want[j] == shown[j]) continue;
             shown[j] = want[j];
             set(kSound + j, float(want[j]));
             notifyHostParameterChanged(kSound + j);
-            if (++sent == 8) nextShow = (j + 1) % (Count - kSound);
+            if (++sent == 8) nextShow = (j + 1) % kLive;
         }
     }
 
@@ -176,12 +195,12 @@ class Chordz : public mpc::Plugin {
         std::vector<float> seed(Count);
         for (int j = 0; j < Count; j++) {
             auto d = descriptor(j);
-            if (j >= kSound) d.automatable = false;
+            if (j >= kSound && j < kSound + kLive) d.automatable = false;
             addParam(d);
             seed[j] = d.def;
         }
         for (const auto& program : factoryBank) {
-            std::vector<float> v = seed;
+            std::vector<float> v(seed.begin(), seed.begin() + kSound + kLive);    // the routing is not part of a program
             for (int j = 0; j < program.count; j++) v[program.values[j].id] = program.values[j].value;
             addProgram(program.name, v);
         }
@@ -252,9 +271,15 @@ class Chordz : public mpc::Plugin {
                 if (get(khold) > 0.5f) out += "   Hold";
                 return true;
             }
+            case kchordto: case kbassto: {                                      // the value is all it needs: 16 * what + channel
+                const char* who = index == kchordto ? "Chord" : "Bass";
+                static const char* what[] = {"%s: not sent", "%s: no MIDI port", "%s: Ch %d is your keys'", "%s: sent on Ch %d"};
+                std::snprintf(b, sizeof b, what[(n >> 4) & 3], who, (n & 15) + 1);
+                return word(b);
+            }
             default: break;
         }
-        if (index >= kSound) { out.clear(); return true; }                      // the lamps: no text
+        if (index >= kSound && index < kSound + kLive) { out.clear(); return true; }                      // the lamps: no text
         const char* u = unitOf[index];
         if (!*u) return false;
         out = param(index).display(value) + " " + u;                            // the MPC shows only this text, so the unit goes in it
@@ -279,9 +304,13 @@ class Chordz : public mpc::Plugin {
             liveQuiet = int(2 * sr);
             for (int& x : shown) x = -1;
             wordsOf = -1; wordsIn = 0;
+            mout.sync(*eng);
         }
         derive(p, ctx);
-        if (anew) bassVol = set_.volume;                                         // the first bass note must not fade in
+        route(p, ctx.numFrames);
+        mout.sync(*eng);
+        const float ownTo = pick(p[koutput], 3) == 1 && mout.open ? 0.0f : 1.0f;
+        if (anew) { bassVol = set_.volume; own = ownTo; }                                         // the first bass note must not fade in
         const bool through = p[kbassfx] > 0.5f;
         const float volK = timeCoef(0.012f, sr);
         int event = 0, done = 0;
@@ -291,12 +320,15 @@ class Chordz : public mpc::Plugin {
             if (event < ctx.numMidiEvents) n = std::min(n, std::max(1, ctx.midi[event].sampleOffset - done));
             float l[TICK], r[TICK], bl[TICK], br[TICK];
             eng->render(l, r, bl, br, n);
+            mout.sync(*eng);
             if (through) for (int i = 0; i < n; i++) { l[i] += bl[i]; r[i] += br[i]; bl[i] = br[i] = 0; }
             fx->process(set_, l, r, n, eng->sounding > 0);
             for (int i = 0; i < n; i++) {
                 bassVol += volK * (set_.volume - bassVol);
-                ctx.outputs[0][done + i] = guard(l[i] + bl[i] * bassVol);
-                if (ctx.numOutputs > 1) ctx.outputs[1][done + i] = guard(r[i] + br[i] * bassVol);
+                own += volK * (ownTo - own);
+                if (std::fabs(ownTo - own) < 1e-4f) own = ownTo;                 // exactly 1 when on: the sound is what it was
+                ctx.outputs[0][done + i] = own * guard(l[i] + bl[i] * bassVol);
+                if (ctx.numOutputs > 1) ctx.outputs[1][done + i] = own * guard(r[i] + br[i] * bassVol);
             }
             done += n;
         }

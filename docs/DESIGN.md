@@ -35,6 +35,12 @@ velocity changes the character of each, not just the level. Shape and Color stay
 - **Mallet**: four partials with their own decay, ratios of wood, vibraphone, glass and bell.
 - Formants, bar ratios, registrations and decay times are textbook-style figures set by us, not measured from any instrument.
 
+## MIDI out (src/cz_midiout.h)
+
+After every tick the held voices are compared with what was sent last, and the difference goes out: no second sequencer that could disagree
+with the sound. The four parameters come after the display ones (ids are permanent) and outside the programs. Echoes are kept out by
+channel, not by matching notes, so a note the MPC changed on its way back cannot start a chord either.
+
 ## Look
 
 Route: handbook `references/synth-panel.md`. What is new here:
